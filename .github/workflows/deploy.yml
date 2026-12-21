@@ -1,0 +1,46 @@
+name: Deploy GitHub Pages
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Prepare approved static files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f index.html
+          mkdir -p "$RUNNER_TEMP/pages"
+          cp index.html "$RUNNER_TEMP/pages/"
+          for dir in css js images image assets fonts audio video; do
+            if [ -d "$dir" ]; then
+              cp -r "$dir" "$RUNNER_TEMP/pages/"
+            fi
+          done
+          if find "$RUNNER_TEMP/pages" \( -type l -o -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name '.git' \) -print | grep -q .; then
+            echo 'Unexpected sensitive file or symlink'; exit 1
+          fi
+          touch "$RUNNER_TEMP/pages/.nojekyll"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
